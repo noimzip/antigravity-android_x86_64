@@ -109,6 +109,7 @@ public final class RuntimeManager {
         File loader = new File(bin, RuntimePaths.LOADER_NAME);
         File core = new File(bin, RuntimePaths.CORE_NAME);
         File lseCompat = new File(lib, "liblse_compat.so");
+        File seccompCompat = new File(lib, "libseccomp_compat.so");
         if (!loader.isFile()) {
             throw new IllegalStateException("glibc loader missing: " + loader);
         }
@@ -123,6 +124,10 @@ public final class RuntimeManager {
         if (lseCompat.isFile()) {
             cmd.add("--preload");
             cmd.add(lseCompat.getAbsolutePath());
+        }
+        if (seccompCompat.isFile()) {
+            cmd.add("--preload");
+            cmd.add(seccompCompat.getAbsolutePath());
         }
         cmd.add(core.getAbsolutePath());
         cmd.add("--standalone");

@@ -248,6 +248,11 @@ public final class CoreInstaller {
         }
     }
 
+    private static boolean isArm64Device() {
+        String arch = System.getProperty("os.arch", "").toLowerCase(java.util.Locale.US);
+        return arch.contains("aarch64") || arch.contains("arm64") || arch.contains("arm");
+    }
+
     private static boolean isRuntimeUpToDate(RuntimeManager rm, String expectedHash) {
         if (expectedHash == null || expectedHash.isEmpty()) {
             return false;
@@ -256,7 +261,8 @@ public final class CoreInstaller {
         File core = new File(rm.getBinDir(), RuntimePaths.CORE_NAME);
         File loader = new File(rm.getBinDir(), RuntimePaths.LOADER_NAME);
         File lseCompat = new File(rm.getLibDir(), "liblse_compat.so");
-        if (!marker.isFile() || !core.isFile() || !loader.isFile() || !lseCompat.isFile()) {
+        if (!marker.isFile() || !core.isFile() || !loader.isFile()
+                || (isArm64Device() && !lseCompat.isFile())) {
             return false;
         }
         try {
