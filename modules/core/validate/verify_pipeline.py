@@ -30,16 +30,19 @@ import checksum_checker
 import assemble
 import manifest_verifier
 
-def run_pipeline():
+import argparse
+
+def run_pipeline(arch: str = None):
+    norm_arch = fetch_core.normalize_arch(arch)
     print("=" * 60)
-    print("  ANTIGRAVITY NEW CORE VERIFICATION PIPELINE (v2.11.0)")
+    print(f"  ANTIGRAVITY NEW CORE VERIFICATION PIPELINE ({norm_arch})")
     print("=" * 60)
 
     # 1. Check specs
     print("\n[Step 1/5] Verifying Core Specs and Archive Hash...")
-    archive_path = os.path.join(CORE_DIR, "pristine", "language_server.tar.gz")
-    fetch_core.ensure_pristine_archive(archive_path)
-    lock = fetch_core.load_lock()
+    archive_path = fetch_core.default_archive_path(norm_arch)
+    fetch_core.ensure_pristine_archive(archive_path, arch=norm_arch)
+    lock = fetch_core.load_arch_lock(arch=norm_arch)
     expected_archive_sha = lock["archive"]["sha256"]
     checksum_checker.verify_checksum(archive_path, expected_archive_sha)
     print("  [OK] Pristine archive SHA-256 match confirmed.")
@@ -59,26 +62,27 @@ def run_pipeline():
         print(f"  [OK] Extracted core binary: {size_bytes:,} bytes")
 
         # 3. ELF & Architecture Validation
-        print("\n[Step 3/5] Validating ELF headers and AArch64 ABI...")
+        print(f"\n[Step 3/5] Validating ELF headers and {norm_arch} ABI...")
         elf_header.validate_elf_header(staged_bin)
         print("  [OK] ELF Magic: valid 64-bit Little-Endian")
 
-        elf_arch.validate_aarch64(staged_bin)
-        print("  [OK] Architecture: AArch64 (ARM64)")
+        elf_arch.validate_arch(staged_bin, norm_arch)
+        print(f"  [OK] Architecture: {norm_arch}")
 
         elf_type = elf_compat.validate_executable_type(staged_bin)
         print(f"  [OK] Executable Type: {elf_type}")
 
         # Validate loader
-        loader_path = os.path.join(CORE_DIR, "glibc", "ld-linux-aarch64.so.1")
+        glibc_dir, loader_name = assemble._arch_glibc_spec(CORE_DIR, norm_arch)
+        loader_path = os.path.join(glibc_dir, loader_name)
         elf_header.validate_elf_header(loader_path)
-        elf_arch.validate_aarch64(loader_path)
-        print("  [OK] Loader (ld-linux-aarch64.so.1): valid AArch64 dynamic linker")
+        elf_arch.validate_arch(loader_path, norm_arch)
+        print(f"  [OK] Loader ({loader_name}): valid {norm_arch} dynamic linker")
 
         # 4. Assemble runtime
         print("\n[Step 4/5] Assembling full runtime package in sandbox...")
         rt_out = os.path.join(tmp_dir, "assets", "runtime")
-        manifest = assemble.assemble_runtime(staged_bin, CORE_DIR, rt_out, dry_run=False)
+        manifest = assemble.assemble_runtime(staged_bin, CORE_DIR, rt_out, dry_run=False, arch=norm_arch)
         total_files = len(manifest["files"])
         print(f"  [OK] Assembled runtime with {total_files} tracked components.")
 
@@ -90,15 +94,18 @@ def run_pipeline():
         print("  [OK] All hashes match 100% byte-for-byte!")
 
         print("\n" + "=" * 60)
-        print("  SUCCESS: NEW CORE MODULE FULLY VALIDATED AND READY!")
+        print(f"  SUCCESS: CORE MODULE ({norm_arch}) FULLY VALIDATED AND READY!")
         print("=" * 60 + "\n")
 
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Verify Antigravity core module.")
+    parser.add_argument("--arch", default=None, help="Target arch: arm64 (default) or x86_64")
+    args = parser.parse_args()
     try:
-        run_pipeline()
+        run_pipeline(arch=args.arch)
         sys.exit(0)
     except Exception as e:
         print(f"\n[FATAL] Pipeline failed: {e}", file=sys.stderr)

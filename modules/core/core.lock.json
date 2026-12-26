@@ -14,5 +14,20 @@
     "filename": "language_server",
     "sha256": "06ba5d8493a5a6f120c7eb5a91bc2b4879a1c4c2aae8453d38464eac9477a7eb",
     "size": 268063720
+  },
+  "arches": {
+    "x86_64": {
+      "upstream_url": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.43.1-4643048328658944/linux-x64/Antigravity.tar.gz",
+      "archive": {
+        "filename": "language_server-x86_64.tar.gz",
+        "sha256": "8b0f7cb5b937b9c465f5069fc6b16bd93e858fcf3c6ea52830b6c0a8ea01dc12",
+        "size": 114716312
+      },
+      "binary": {
+        "filename": "language_server",
+        "sha256": "82c8f6c368d77976f3d619f28be0eb42c2a371aa90f18a83d5ad031f3a1b400e",
+        "size": 284931048
+      }
+    }
   }
 }

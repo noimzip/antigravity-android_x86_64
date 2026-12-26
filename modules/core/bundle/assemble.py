@@ -20,9 +20,16 @@ import pack_certs
 import pack_seed
 import manifest_builder
 
-def assemble_runtime(core_bin_path: str, module_root: str, out_dir: str, dry_run: bool = False) -> dict:
-    glibc_dir = os.path.join(module_root, "glibc")
-    loader_path = os.path.join(glibc_dir, "ld-linux-aarch64.so.1")
+def _arch_glibc_spec(module_root: str, arch: str):
+    norm = (arch or os.environ.get("TARGET_ARCH") or "arm64").strip().lower()
+    if norm in ("x86_64", "x64", "amd64"):
+        return os.path.join(module_root, "glibc-x86_64"), "ld-linux-x86-64.so.2"
+    return os.path.join(module_root, "glibc"), "ld-linux-aarch64.so.1"
+
+
+def assemble_runtime(core_bin_path: str, module_root: str, out_dir: str, dry_run: bool = False, arch: str = None) -> dict:
+    glibc_dir, loader_name = _arch_glibc_spec(module_root, arch)
+    loader_path = os.path.join(glibc_dir, loader_name)
     shims_dir = os.path.join(module_root, "shims")
     certs_dir = os.path.join(module_root, "certs")
     seed_dir = os.path.join(module_root, "seed")
@@ -69,11 +76,12 @@ def main():
     parser.add_argument("--core-bin", required=True, help="Path to staged language_server binary")
     parser.add_argument("--module-root", default=MODULE_ROOT, help="Root path of modules/core")
     parser.add_argument("--out-dir", required=True, help="Destination directory (e.g. build/assets/runtime)")
+    parser.add_argument("--arch", default=None, help="Target arch: arm64 (default) or x86_64")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs without writing output")
 
     args = parser.parse_args()
     try:
-        assemble_runtime(args.core_bin, args.module_root, args.out_dir, args.dry_run)
+        assemble_runtime(args.core_bin, args.module_root, args.out_dir, args.dry_run, arch=args.arch)
         sys.exit(0)
     except Exception as e:
         print(f"[FATAL] Assembly failed: {e}", file=sys.stderr)

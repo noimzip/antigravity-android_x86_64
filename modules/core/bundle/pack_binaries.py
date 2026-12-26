@@ -23,7 +23,7 @@ def pack_binaries(core_bin_path: str, loader_path: str, shims_dir: str, dest_bin
     make_exec(dest_core)
     installed.append("liblanguage_server.so")
 
-    # 2. Glibc dynamic loader (libloader.so for Android app, ld-linux-aarch64.so.1 for generic linux scripts)
+    # 2. Glibc dynamic loader (libloader.so for Android app, plus its native basename for generic linux scripts)
     if not os.path.isfile(loader_path):
         raise FileNotFoundError(f"Loader not found: {loader_path}")
     dest_loader = os.path.join(dest_bin_dir, "libloader.so")
@@ -31,10 +31,12 @@ def pack_binaries(core_bin_path: str, loader_path: str, shims_dir: str, dest_bin
     make_exec(dest_loader)
     installed.append("libloader.so")
 
-    dest_ld = os.path.join(dest_bin_dir, "ld-linux-aarch64.so.1")
-    shutil.copyfile(loader_path, dest_ld)
-    make_exec(dest_ld)
-    installed.append("ld-linux-aarch64.so.1")
+    loader_basename = os.path.basename(loader_path)
+    if loader_basename != "libloader.so":
+        dest_ld = os.path.join(dest_bin_dir, loader_basename)
+        shutil.copyfile(loader_path, dest_ld)
+        make_exec(dest_ld)
+        installed.append(loader_basename)
 
     # 3. Shims
     # Install xdg-open first from system or browser shims

@@ -61,13 +61,43 @@ def _repack_pristine_core(core_bin: str, dest_tar_gz: str) -> str:
     return sha256_file(dest_tar_gz)
 
 
+def normalize_arch(arch: str = None) -> str:
+    val = (arch or os.environ.get("TARGET_ARCH") or "arm64").strip().lower()
+    if val in ("arm64", "aarch64", "arm64-v8a"):
+        return "arm64"
+    if val in ("x86_64", "x64", "amd64"):
+        return "x86_64"
+    raise ValueError(f"Unsupported architecture: {arch}")
+
+
+def default_archive_path(arch: str = "arm64") -> str:
+    arch = normalize_arch(arch)
+    fname = "language_server.tar.gz" if arch == "arm64" else f"language_server-{arch}.tar.gz"
+    return os.path.join(CORE_DIR, "pristine", fname)
+
+
+def load_arch_lock(lock_path: str = LOCK_PATH, arch: str = "arm64") -> Dict[str, Any]:
+    lock = load_lock(lock_path)
+    arch = normalize_arch(arch)
+    if arch == "arm64":
+        return lock
+    arches = lock.get("arches", {})
+    if arch not in arches:
+        raise KeyError(f"Architecture '{arch}' not found in {lock_path}")
+    return arches[arch]
+
+
 def ensure_pristine_archive(
-    archive_path: str = DEFAULT_ARCHIVE_PATH,
+    archive_path: str = None,
     lock_path: str = LOCK_PATH,
     quiet: bool = False,
+    arch: str = None,
 ) -> str:
-    """Return path to a SHA-256-verified pristine language_server.tar.gz."""
-    lock = load_lock(lock_path)
+    """Return path to a SHA-256-verified pristine language_server archive."""
+    norm_arch = normalize_arch(arch)
+    if archive_path is None:
+        archive_path = default_archive_path(norm_arch)
+    lock = load_arch_lock(lock_path, norm_arch)
     expected_archive_sha = str(lock["archive"]["sha256"]).lower()
     expected_bin_sha = str(lock["binary"]["sha256"]).lower()
     os.makedirs(os.path.dirname(os.path.abspath(archive_path)), exist_ok=True)
@@ -142,12 +172,13 @@ def ensure_pristine_archive(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Fetch and verify pristine language_server.tar.gz.")
-    parser.add_argument("--dest", default=DEFAULT_ARCHIVE_PATH)
+    parser = argparse.ArgumentParser(description="Fetch and verify pristine language_server archive.")
+    parser.add_argument("--dest", default=None)
     parser.add_argument("--lock", default=LOCK_PATH)
+    parser.add_argument("--arch", default=None, help="Target arch: arm64 (default) or x86_64")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
-    ensure_pristine_archive(args.dest, args.lock, quiet=args.quiet)
+    ensure_pristine_archive(args.dest, args.lock, quiet=args.quiet, arch=args.arch)
     return 0
 
 
