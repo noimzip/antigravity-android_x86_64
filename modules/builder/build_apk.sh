@@ -21,6 +21,7 @@ export LC_ALL=C.UTF-8
 
 export FAST_BUILD=0
 export DEV_MODE=0
+export TARGET_ARCH="${TARGET_ARCH:-arm64}"
 export NO_BYPASS="${NO_BYPASS:-1}"
 if [ "${REGION_BYPASS:-0}" = "1" ] || [ "${BYPASS:-0}" = "1" ]; then export NO_BYPASS=0; fi
 if [ "${SKIP_GATES:-0}" = "1" ]; then export NO_BYPASS=1; fi
@@ -53,6 +54,10 @@ while [ $# -gt 0 ]; do
             export CUSTOM_OUT="$2"
             shift 2
             ;;
+        --arch)
+            export TARGET_ARCH="$2"
+            shift 2
+            ;;
         *)
             echo "[WARNING] Unknown argument: $1" >&2
             shift
@@ -60,26 +65,44 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+case "$TARGET_ARCH" in
+    arm64|aarch64|arm64-v8a) export TARGET_ARCH="arm64" ;;
+    x86_64|x64|amd64) export TARGET_ARCH="x86_64" ;;
+    *)
+        echo "[ERROR] Unsupported --arch: $TARGET_ARCH (expected arm64 or x86_64)" >&2
+        exit 1
+        ;;
+esac
+
+if [ "$TARGET_ARCH" = "x86_64" ] && [ "$NO_BYPASS" = "0" ]; then
+    echo "[ERROR] --region-bypass is not supported with --arch x86_64; build standard edition." >&2
+    exit 1
+fi
+
 BASE_PREFIX="${CUSTOM_PREFIX:-antigravity}"
+ARCH_SUFFIX=""
+if [ "$TARGET_ARCH" != "arm64" ]; then
+    ARCH_SUFFIX="-${TARGET_ARCH}"
+fi
 
 if [ -n "$CUSTOM_OUT" ]; then
     OUT_APK="$CUSTOM_OUT"
-    EDITION_LABEL="CUSTOM OUTPUT ($OUT_APK)"
+    EDITION_LABEL="CUSTOM OUTPUT ($OUT_APK) [$TARGET_ARCH]"
 elif [ "$DEV_MODE" = "1" ]; then
     if [ "$NO_BYPASS" = "0" ]; then
-        OUT_APK="$DIST_DIR/${BASE_PREFIX}-dev-region-bypass.apk"
-        EDITION_LABEL="DEV EDITION WITH REGION BYPASS (com.agy.dev, port 45158, debuggable)"
+        OUT_APK="$DIST_DIR/${BASE_PREFIX}-dev${ARCH_SUFFIX}-region-bypass.apk"
+        EDITION_LABEL="DEV EDITION WITH REGION BYPASS (com.agy.dev, port 45158, debuggable) [$TARGET_ARCH]"
     else
-        OUT_APK="$DIST_DIR/${BASE_PREFIX}-dev.apk"
-        EDITION_LABEL="DEV EDITION STANDARD (com.agy.dev, port 45158, debuggable, standard gates)"
+        OUT_APK="$DIST_DIR/${BASE_PREFIX}-dev${ARCH_SUFFIX}.apk"
+        EDITION_LABEL="DEV EDITION STANDARD (com.agy.dev, port 45158, debuggable, standard gates) [$TARGET_ARCH]"
     fi
 else
     if [ "$NO_BYPASS" = "0" ]; then
-        OUT_APK="$DIST_DIR/${BASE_PREFIX}-region-bypass.apk"
-        EDITION_LABEL="RELEASE EDITION WITH REGION BYPASS (com.agy, port 45157, with account eligibility bypass)"
+        OUT_APK="$DIST_DIR/${BASE_PREFIX}${ARCH_SUFFIX}-region-bypass.apk"
+        EDITION_LABEL="RELEASE EDITION WITH REGION BYPASS (com.agy, port 45157, with account eligibility bypass) [$TARGET_ARCH]"
     else
-        OUT_APK="$DIST_DIR/${BASE_PREFIX}.apk"
-        EDITION_LABEL="RELEASE EDITION STANDARD (com.agy, port 45157, original gates)"
+        OUT_APK="$DIST_DIR/${BASE_PREFIX}${ARCH_SUFFIX}.apk"
+        EDITION_LABEL="RELEASE EDITION STANDARD (com.agy, port 45157, original gates) [$TARGET_ARCH]"
     fi
 fi
 
@@ -106,15 +129,25 @@ rm -rf "$BUILD_DIR/gen" "$BUILD_DIR/res" "$BUILD_DIR/obj" "$BUILD_DIR/dex" "$BUI
        "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
 mkdir -p "$BUILD_DIR/gen" "$BUILD_DIR/res" "$BUILD_DIR/obj" "$BUILD_DIR/dex" "$BUILD_DIR/staging" "$DIST_DIR"
 
-# Compile liblse_compat.so for ARMv8.0 GNU/Linux if a glibc compiler is available (never Bionic Android clang)
-if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
-    echo "[*] Compiling liblse_compat.so targeting ARMv8.0-A GNU/Linux..."
-    CC="aarch64-linux-gnu-gcc" bash "$PROJECT_ROOT/env/liblse_compat/build.sh"
-elif command -v clang >/dev/null 2>&1 && [ "$(uname -m)" = "aarch64" ] \
-    && [ "$(uname -o 2>/dev/null || true)" != "Android" ] \
-    && ! clang -dumpmachine 2>/dev/null | grep -qi android; then
-    echo "[*] Compiling liblse_compat.so targeting ARMv8.0-A GNU/Linux..."
-    bash "$PROJECT_ROOT/env/liblse_compat/build.sh"
+# Compile liblse_compat.so for ARMv8.0 GNU/Linux if targeting arm64 and a glibc compiler is available (never Bionic Android clang)
+if [ "$TARGET_ARCH" = "arm64" ]; then
+    if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
+        echo "[*] Compiling liblse_compat.so targeting ARMv8.0-A GNU/Linux..."
+        CC="aarch64-linux-gnu-gcc" bash "$PROJECT_ROOT/env/liblse_compat/build.sh"
+    elif command -v clang >/dev/null 2>&1 && [ "$(uname -m)" = "aarch64" ] \
+        && [ "$(uname -o 2>/dev/null || true)" != "Android" ] \
+        && ! clang -dumpmachine 2>/dev/null | grep -qi android; then
+        echo "[*] Compiling liblse_compat.so targeting ARMv8.0-A GNU/Linux..."
+        bash "$PROJECT_ROOT/env/liblse_compat/build.sh"
+    fi
+elif [ "$TARGET_ARCH" = "x86_64" ]; then
+    if command -v x86_64-linux-gnu-gcc >/dev/null 2>&1; then
+        echo "[*] Compiling libseccomp_compat.so targeting x86_64 GNU/Linux..."
+        CC="x86_64-linux-gnu-gcc" bash "$PROJECT_ROOT/env/libseccomp_compat/build.sh"
+    elif command -v gcc >/dev/null 2>&1 && [ "$(uname -m)" = "x86_64" ]; then
+        echo "[*] Compiling libseccomp_compat.so targeting x86_64 GNU/Linux..."
+        CC="gcc" bash "$PROJECT_ROOT/env/libseccomp_compat/build.sh"
+    fi
 fi
 
 # Ensure official Firebase Crashlytics deps are cached when google-services.json is present
@@ -143,7 +176,7 @@ bash "$SCRIPT_DIR/04_dex.sh" "$BUILD_DIR/dex" "$BUILD_DIR/obj" "$TOOLS_DIR/r8.ja
 
 # Phase 05: Stage Assets
 echo -e "\n>>> [5/8] Staging Runtime and Web Assets..."
-STAGE_FLAGS=()
+STAGE_FLAGS=(--arch "$TARGET_ARCH")
 if [ "$NO_BYPASS" = "1" ]; then
     STAGE_FLAGS+=(--no-bypass)
 else

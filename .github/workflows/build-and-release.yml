@@ -106,10 +106,14 @@ jobs:
         run: |
           bash build.sh --region-bypass
 
+      - name: Build Standard Release APK x86_64 (dist/antigravity-x86_64.apk)
+        run: |
+          bash build.sh --arch x86_64
+
       - name: Compute Cryptographic Checksums
         run: |
           cd dist
-          sha256sum antigravity.apk antigravity-region-bypass.apk > SHA256SUMS.txt
+          sha256sum antigravity.apk antigravity-region-bypass.apk antigravity-x86_64.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload Build Artifacts
@@ -119,6 +123,7 @@ jobs:
           path: |
             dist/antigravity.apk
             dist/antigravity-region-bypass.apk
+            dist/antigravity-x86_64.apk
             dist/SHA256SUMS.txt
 
       - name: Prepare Release Metadata & Changelog
@@ -164,8 +169,9 @@ jobs:
 
           | Package | Description |
           | :--- | :--- |
-          | **\`antigravity.apk\`** | Standard production release with native bionic engine (com.agy, port 45157) |
-          | **\`antigravity-region-bypass.apk\`** | Region bypass edition with account eligibility check bypass (com.agy, port 45157) |
+          | **\`antigravity.apk\`** | Standard production release with native bionic engine (ARM64, com.agy, port 45157) |
+          | **\`antigravity-region-bypass.apk\`** | Region bypass edition with account eligibility check bypass (ARM64, com.agy, port 45157) |
+          | **\`antigravity-x86_64.apk\`** | Standard production release for x86_64 Android / Chromebook ARCVM (com.agy, port 45157) |
           | **\`SHA256SUMS.txt\`** | Cryptographic checksums for package integrity verification |
 
           ---
@@ -194,5 +200,6 @@ jobs:
           files: |
             dist/antigravity.apk
             dist/antigravity-region-bypass.apk
+            dist/antigravity-x86_64.apk
             dist/SHA256SUMS.txt
           body: ${{ steps.release_meta.outputs.body }}

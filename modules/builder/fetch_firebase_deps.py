@@ -300,13 +300,14 @@ def main():
                             os.makedirs(os.path.dirname(target), exist_ok=True)
                             with z.open(n) as src, open(target, "wb") as dst:
                                 shutil.copyfileobj(src, dst)
-                    # Extract jni/arm64-v8a/
+                    # Extract jni/<abi>/ for supported 64-bit ABIs
                     for n in names:
-                        if n.startswith("jni/arm64-v8a/") and n.endswith(".so"):
-                            target = os.path.join(jni_dir, "arm64-v8a", os.path.basename(n))
-                            os.makedirs(os.path.dirname(target), exist_ok=True)
-                            with z.open(n) as src, open(target, "wb") as dst:
-                                shutil.copyfileobj(src, dst)
+                        for abi in ("arm64-v8a", "x86_64"):
+                            if n.startswith(f"jni/{abi}/") and n.endswith(".so"):
+                                target = os.path.join(jni_dir, abi, os.path.basename(n))
+                                os.makedirs(os.path.dirname(target), exist_ok=True)
+                                with z.open(n) as src, open(target, "wb") as dst:
+                                    shutil.copyfileobj(src, dst)
                     # Extract assets/
                     for n in names:
                         if n.startswith("assets/") and not n.endswith("/"):

@@ -16,15 +16,25 @@ if MODULES_DIR not in sys.path:
 from runner import prepare_runtime
 
 
-def stage_assets(staging_dir, no_bypass=False):
+def _normalize_arch(arch=None):
+    val = (arch or os.environ.get("TARGET_ARCH") or "arm64").strip().lower()
+    if val in ("x86_64", "x64", "amd64"):
+        return "x86_64"
+    if val in ("arm64", "aarch64", "arm64-v8a"):
+        return "arm64"
+    raise ValueError(f"Unsupported architecture: {arch}")
+
+
+def stage_assets(staging_dir, no_bypass=False, arch=None):
     no_bypass = no_bypass or (os.environ.get("NO_BYPASS") == "1") or (os.environ.get("SKIP_GATES") == "1")
+    norm_arch = _normalize_arch(arch)
     assets_dir = os.path.join(staging_dir, "assets")
     runtime_dst = os.path.join(assets_dir, "runtime")
     web_dst = os.path.join(assets_dir, "web")
     os.makedirs(assets_dir, exist_ok=True)
 
-    print(f"[*] Staging fully patched runtime assets (no_bypass={no_bypass}) -> {runtime_dst}...")
-    ok = prepare_runtime.prepare(dest_runtime_dir=runtime_dst, no_bypass=no_bypass)
+    print(f"[*] Staging fully patched runtime assets (arch={norm_arch}, no_bypass={no_bypass}) -> {runtime_dst}...")
+    ok = prepare_runtime.prepare(dest_runtime_dir=runtime_dst, no_bypass=no_bypass, arch=norm_arch)
     if not ok:
         raise RuntimeError("Failed to prepare and stage runtime assets!")
 
@@ -50,17 +60,20 @@ def stage_assets(staging_dir, no_bypass=False):
         shutil.copytree(web_src, web_dst, ignore=web_ignore)
         print(f"[OK] Staged web assets.")
 
-    env_src = os.path.join(PROJECT_ROOT, "env", "dist", "env")
+    env_dist_name = "dist-x86_64" if norm_arch == "x86_64" else "dist"
+    env_src = os.path.join(PROJECT_ROOT, "env", env_dist_name, "env")
     env_dst = os.path.join(assets_dir, "env")
-    print(f"[*] Staging env assets from {env_src} -> {env_dst}...")
+    print(f"[*] Staging env assets ({norm_arch}) from {env_src} -> {env_dst}...")
     manifest_file = os.path.join(env_src, "manifest.json")
     if not os.path.isfile(manifest_file):
-        print(f"[*] env manifest missing, building env assets...")
-        subprocess.check_call(["bash", os.path.join(PROJECT_ROOT, "env", "build.sh"), "assets"])
+        print(f"[*] env manifest missing for {norm_arch}, building env assets...")
+        env_vars = os.environ.copy()
+        env_vars["TARGET_ARCH"] = norm_arch
+        subprocess.check_call(["bash", os.path.join(PROJECT_ROOT, "env", "build.sh"), "assets"], env=env_vars)
     if os.path.exists(env_dst):
         shutil.rmtree(env_dst)
     shutil.copytree(env_src, env_dst)
-    print(f"[OK] Staged env assets.")
+    print(f"[OK] Staged env assets ({norm_arch}).")
 
     plugins_src = os.path.join(PROJECT_ROOT, "plugins")
     plugins_dst = os.path.join(assets_dir, "plugins")
@@ -78,14 +91,22 @@ def stage_assets(staging_dir, no_bypass=False):
 def main():
     staging_dir = os.path.join(PROJECT_ROOT, "build", "staging")
     no_bypass = (os.environ.get("NO_BYPASS") == "1") or (os.environ.get("SKIP_GATES") == "1")
-    for arg in sys.argv[1:]:
+    arch = os.environ.get("TARGET_ARCH")
+    args = sys.argv[1:]
+    i = 0
+    while i < len(args):
+        arg = args[i]
         if arg in ("--no-bypass", "--nobypass", "--skip-gates", "--no-gates", "--standard"):
             no_bypass = True
         elif arg in ("--bypass", "--region-bypass", "--with-bypass"):
             no_bypass = False
+        elif arg == "--arch" and i + 1 < len(args):
+            arch = args[i + 1]
+            i += 1
         elif not arg.startswith("-"):
             staging_dir = arg
-    stage_assets(staging_dir, no_bypass=no_bypass)
+        i += 1
+    stage_assets(staging_dir, no_bypass=no_bypass, arch=arch)
 
 
 if __name__ == "__main__":

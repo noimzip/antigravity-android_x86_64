@@ -28,13 +28,16 @@ aapt package -f \
 echo "[*] [06_package] Injecting classes*.dex, native libs, and assets into APK..."
 PROJECT_ROOT="${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 FIREBASE_JNI_DIR="${FIREBASE_JNI_DIR:-$PROJECT_ROOT/cache/firebase_deps/jni}"
-python3 - "$UNALIGNED_APK" "$DEX_FILE" "$STAGE_ASSETS" "$FIREBASE_JNI_DIR" <<'PY'
+TARGET_ARCH="${TARGET_ARCH:-arm64}"
+python3 - "$UNALIGNED_APK" "$DEX_FILE" "$STAGE_ASSETS" "$FIREBASE_JNI_DIR" "$TARGET_ARCH" <<'PY'
 import sys, zipfile, os, re
 
 apk_path = sys.argv[1]
 dex_path = sys.argv[2]
 assets_dir = sys.argv[3]
 jni_dir = sys.argv[4]
+target_arch = sys.argv[5].strip().lower()
+android_abi = "x86_64" if target_arch in ("x86_64", "x64", "amd64") else "arm64-v8a"
 
 dex_dir = os.path.dirname(dex_path) or "."
 dex_files = sorted(
@@ -45,12 +48,13 @@ dex_files = sorted(
 with zipfile.ZipFile(apk_path, "a", compression=zipfile.ZIP_DEFLATED) as z:
     for df in dex_files:
         z.write(os.path.join(dex_dir, df), df)
-    if os.path.isdir(jni_dir):
-        for root, dirs, files in os.walk(jni_dir):
+    abi_jni_dir = os.path.join(jni_dir, android_abi)
+    if os.path.isdir(abi_jni_dir):
+        for root, dirs, files in os.walk(abi_jni_dir):
             for f in files:
                 if f.endswith(".so"):
                     full = os.path.join(root, f)
-                    rel = os.path.join("lib", os.path.relpath(full, jni_dir))
+                    rel = os.path.join("lib", android_abi, os.path.relpath(full, abi_jni_dir))
                     z.write(full, rel, compress_type=zipfile.ZIP_DEFLATED)
     if os.path.isdir(assets_dir):
         staging_parent = os.path.dirname(assets_dir)
