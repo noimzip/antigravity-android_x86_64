@@ -10,6 +10,12 @@ def encode_movz_x0(imm: int) -> bytes:
     """Encode AArch64 MOVZ X0, #imm"""
     return struct.pack("<I", 0xD2800000 | (imm << 5) | 0)
 
+
+def encode_mov_eax(imm: int) -> bytes:
+    """Encode x86-64 MOV EAX, imm32 (zero-extends to RAX)."""
+    return b"\xb8" + struct.pack("<I", imm)
+
+
 def find_pclntab(data: Union[bytes, bytearray, memoryview], base: int, region_end: int) -> Optional[Dict[str, Any]]:
     for magic in PCLN_MAGICS:
         pos = base
@@ -28,7 +34,7 @@ def find_pclntab(data: Union[bytes, bytearray, memoryview], base: int, region_en
                     ft = pos + funcname_off
                     pt = pos + pcln_off
                     if (
-                        min_lc == 4
+                        min_lc in (1, 4)
                         and ptr_size == 8
                         and 1 <= nfunc <= 1000000
                         and base <= ft < region_end
@@ -37,6 +43,7 @@ def find_pclntab(data: Union[bytes, bytearray, memoryview], base: int, region_en
                     ):
                         return {
                             "pcln_base": pos,
+                            "min_lc": min_lc,
                             "funcname_off": funcname_off,
                             "pcln_off": pcln_off,
                             "nfunc": nfunc

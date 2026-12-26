@@ -28,6 +28,10 @@ import resolv_redirect
 import crash_suppressor
 import pty_shell
 import reporter
+import elf_scanner
+
+ARM64_ONLY_MODULES = {"sigill_handler", "sigprocmask", "crash_suppressor"}
+GATE_MODULES = {"cli_gate", "enterprise_auth"}
 
 ACTIVE_MODULES = [
     cli_gate,
@@ -59,21 +63,29 @@ def run_pipeline(target_path: str, verify: bool = False, dry_run: bool = False, 
 
     sha_init = sha256_bytes(orig_bytes)
     data = bytearray(orig_bytes)
-    mode = {"verify": verify, "dry_run": dry_run, "allow_missing": allow_missing, "skip_gates": skip_gates}
+    arch = elf_scanner.detect_arch(data, 0) or "arm64"
+    mode = {"verify": verify, "dry_run": dry_run, "allow_missing": allow_missing, "skip_gates": skip_gates, "arch": arch}
 
-    print(f"[*] Core target: {target_path} ({len(data):,} bytes)")
+    print(f"[*] Core target: {target_path} ({len(data):,} bytes, arch={arch})")
     print(f"[*] Initial SHA-256: {sha_init}")
     if skip_gates:
         print("[*] Gate bypass disabled (--no-bypass/--skip-gates): skipping cli_gate & enterprise_auth")
+    elif arch == "x86_64":
+        print("[FATAL] --region-bypass gate patches are not supported on x86_64; build standard edition (--no-bypass).", file=sys.stderr)
+        return False
 
     group_results = []
     overall_ok = True
 
     for mod in ACTIVE_MODULES:
         mod_name = mod.__name__
-        if skip_gates and mod_name in ("cli_gate", "enterprise_auth"):
+        if skip_gates and mod_name in GATE_MODULES:
             print(f"  [SKIP] {mod_name:<20}: bypass disabled")
             group_results.append({"name": mod_name, "status": "skipped_no_bypass"})
+            continue
+        if arch == "x86_64" and mod_name in ARM64_ONLY_MODULES:
+            print(f"  [SKIP] {mod_name:<20}: arm64-only (not needed on x86_64)")
+            group_results.append({"name": mod_name, "status": "skipped_x86_64"})
             continue
         ok, info = mod.apply(data, verify=verify, dry_run=dry_run, allow_missing=allow_missing)
         group_results.append(info)

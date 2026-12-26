@@ -15,11 +15,24 @@ import pclntab_scanner
 
 FACCESSAT2_IMM = 439
 FACCESSAT_IMM = 48
+FACCESSAT_IMM_X86_64 = 269
 FUNC_NAME = "syscall.faccessat2"
 
-def patch_in_body(body: bytes) -> Tuple[str, int, int, int]:
-    old_enc = pclntab_scanner.encode_movz_x0(FACCESSAT2_IMM)
-    new_enc = pclntab_scanner.encode_movz_x0(FACCESSAT_IMM)
+
+def _syscall_encodings(arch: str) -> Tuple[bytes, bytes]:
+    if arch == "x86_64":
+        return (
+            pclntab_scanner.encode_mov_eax(FACCESSAT2_IMM),
+            pclntab_scanner.encode_mov_eax(FACCESSAT_IMM_X86_64),
+        )
+    return (
+        pclntab_scanner.encode_movz_x0(FACCESSAT2_IMM),
+        pclntab_scanner.encode_movz_x0(FACCESSAT_IMM),
+    )
+
+
+def patch_in_body(body: bytes, arch: str = "arm64") -> Tuple[str, int, int, int]:
+    old_enc, new_enc = _syscall_encodings(arch)
     c_old = body.count(old_enc)
     c_new = body.count(new_enc)
 
@@ -38,13 +51,13 @@ def apply(data: bytearray, verify: bool = False, dry_run: bool = False, allow_mi
     ok = True
 
     for idx, base in enumerate(bases):
+        arch = elf_scanner.detect_arch(data, base) or "arm64"
         region_end = bases[idx + 1] if idx + 1 < len(bases) else len(data)
-        text = elf_scanner.get_text_section(data, base)
-        if text is None:
-            continue
-        text_off, _ = text
         pcln = pclntab_scanner.find_pclntab(data, base, region_end)
         if pcln is None:
+            continue
+        text_off = elf_scanner.get_go_text_start_offset(data, base, pcln["pcln_base"])
+        if text_off is None:
             continue
 
         found = pclntab_scanner.find_function(data, pcln, FUNC_NAME)
@@ -61,14 +74,14 @@ def apply(data: bytearray, verify: bool = False, dry_run: bool = False, allow_mi
         start = text_off + entry_off
         end = start + size
         body = bytes(data[start:end])
-        status, rel_off, c_old, c_new = patch_in_body(body)
+        status, rel_off, c_old, c_new = patch_in_body(body, arch=arch)
 
         if status == "patch":
             file_off = start + rel_off
             info["patched_sites"].append(hex(file_off))
             if not verify and not dry_run:
-                new_enc = pclntab_scanner.encode_movz_x0(FACCESSAT_IMM)
-                data[file_off:file_off + 4] = new_enc
+                _, new_enc = _syscall_encodings(arch)
+                data[file_off:file_off + len(new_enc)] = new_enc
         elif status == "already":
             info["already_sites"].append(hex(start + rel_off))
         else:
