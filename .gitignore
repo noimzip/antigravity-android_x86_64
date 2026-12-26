@@ -17,6 +17,7 @@ modules/core/pristine/*.tar.*
 !env/bootstrap/bootstrap-arm.tar.gz
 web.old_backup/
 env/dist/
+env/dist-x86_64/
 
 # Python cache
 __pycache__/

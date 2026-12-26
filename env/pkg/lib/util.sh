@@ -90,7 +90,15 @@ load_conf() {
     : "${PKG_REPOS:=https://packages.termux.dev/apt/termux-main}"
     : "${PKG_CHANNEL:=stable}"
     : "${PKG_COMPONENT:=main}"
-    : "${PKG_ARCH:=aarch64}"
+    if [ -z "${PKG_ARCH:-}" ]; then
+        case "$(uname -m 2>/dev/null || echo aarch64)" in
+            x86_64|amd64) PKG_ARCH=x86_64 ;;
+            aarch64|arm64) PKG_ARCH=aarch64 ;;
+            armv7*|armv8l) PKG_ARCH=arm ;;
+            i*86) PKG_ARCH=i686 ;;
+            *) PKG_ARCH=aarch64 ;;
+        esac
+    fi
     # data.tar paths are ./data/data/com.<id>/files/usr/... -> 6 components.
     # deb_files strips by component count, not by a hardcoded prefix string.
     : "${PKG_DEB_STRIP:=6}"

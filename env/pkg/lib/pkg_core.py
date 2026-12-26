@@ -239,7 +239,8 @@ def sync_dpkg_status(prefix: str, pkg_db: str) -> int:
                 tmp_m = f"{meta_path}.tmp.{os.getpid()}"
                 tmp_f = f"{files_path}.tmp.{os.getpid()}"
                 with open(tmp_m, "w", encoding="utf-8") as mf:
-                    mf.write(f"name={pkg}\nversion={ver}\narch={arch or 'aarch64'}\n")
+                    default_arch = os.environ.get("PKG_ARCH") or os.uname().machine
+                    mf.write(f"name={pkg}\nversion={ver}\narch={arch or default_arch}\n")
                 with open(tmp_f, "w", encoding="utf-8"):
                     pass
                 os.replace(tmp_m, meta_path)
@@ -944,7 +945,7 @@ def cmd_plan(args) -> int:
         rows.append((
             n,
             cols[1] or "0",
-            cols[2] or "aarch64",
+            cols[2] or os.environ.get("PKG_ARCH") or os.uname().machine,
             fn,
             url,
             str(sz),
